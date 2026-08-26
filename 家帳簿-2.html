@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>家帳簿</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap');
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: 'Noto Sans TC', sans-serif;
+  color: #33301F;
+  background-color: #F5F4EC;
+  background-image: repeating-linear-gradient(to bottom, rgba(138,131,104,0.08) 0px, rgba(138,131,104,0.08) 1px, transparent 1px, transparent 32px);
+}
+#app { min-height: 100%; display: flex; flex-direction: column; }
+
+.header { padding: 20px 20px 14px; border-bottom: 1px solid #DAD4BE; background: #F5F4EC; }
+.eyebrow { font-size: 11px; letter-spacing: 0.12em; color: #8A8368; margin-bottom: 2px; }
+.title { font-family: 'Noto Serif TC', serif; font-size: 26px; font-weight: 700; color: #1F4D3D; margin: 0; }
+.save-error { margin-top: 8px; font-size: 12px; color: #A83246; }
+
+.main { flex: 1; overflow-y: auto; padding-bottom: 90px; }
+.page { padding: 16px 16px 8px; display: flex; flex-direction: column; gap: 16px; max-width: 480px; margin: 0 auto; }
+.card { background: #FBFAF3; border: 1px solid #E1DCC5; border-radius: 10px; padding: 18px; box-shadow: 0 1px 0 rgba(138,131,104,0.15); position: relative; }
+
+.type-switch { display: flex; gap: 8px; margin-bottom: 16px; }
+.type-btn { flex: 1; padding: 9px 0; border-radius: 8px; border: 1px solid #DAD4BE; background: #FBFAF3; color: #6B6555; font-size: 14px; font-weight: 500; cursor: pointer; }
+.type-btn.active[data-type="expense"] { background: #A83246; border-color: transparent; color: #FBFAF3; }
+.type-btn.active[data-type="income"] { background: #1F6E5C; border-color: transparent; color: #FBFAF3; }
+.type-btn.active[data-type="investment"] { background: #7A5AA3; border-color: transparent; color: #FBFAF3; }
+
+.field-label { display: block; font-size: 12px; color: #8A8368; margin-bottom: 6px; margin-top: 14px; }
+.amount-input { width: 100%; font-family: 'JetBrains Mono', monospace; font-size: 30px; font-weight: 700; color: #1F4D3D; border: none; border-bottom: 2px solid #DAD4BE; background: transparent; padding: 4px 0; outline: none; }
+.chip-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: flex; align-items: center; padding: 7px 12px; border-radius: 20px; border: 1px solid #DAD4BE; background: #FBFAF3; font-size: 13px; color: #4B4838; cursor: pointer; }
+.chip.active[data-type="expense"] { background: #A8324620; border-color: #A83246; color: #A83246; font-weight: 700; }
+.chip.active[data-type="income"] { background: #1F6E5C20; border-color: #1F6E5C; color: #1F6E5C; font-weight: 700; }
+.chip.active[data-type="investment"] { background: #7A5AA320; border-color: #7A5AA3; color: #7A5AA3; font-weight: 700; }
+.date-input, .note-input { width: 100%; font-size: 15px; padding: 8px 10px; border: 1px solid #DAD4BE; border-radius: 6px; background: #FBFAF3; outline: none; }
+.date-input { font-family: 'JetBrains Mono', monospace; }
+.submit-btn { margin-top: 20px; width: 100%; padding: 13px 0; border-radius: 8px; border: none; background: #1F4D3D; color: #F5F4EC; font-size: 15px; font-weight: 700; letter-spacing: 0.04em; cursor: pointer; }
+
+.stamp { position: absolute; top: 14px; right: 14px; width: 74px; height: 74px; border-radius: 50%; border: 3px solid #A83246; color: #A83246; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; font-family: 'Noto Serif TC', serif; transform: rotate(-14deg); background: rgba(251,250,243,0.9); animation: stampIn 0.9s ease-out; pointer-events: none; }
+@keyframes stampIn { 0% { transform: scale(1.6) rotate(-14deg); opacity: 0; } 60% { transform: scale(0.95) rotate(-14deg); opacity: 1; } 100% { transform: scale(1) rotate(-14deg); opacity: 1; } }
+
+.edit-banner { display: flex; justify-content: space-between; align-items: center; background: #EFEAD3; border: 1px solid #C9C3AE; border-radius: 8px; padding: 8px 12px; font-size: 12.5px; color: #4B4838; margin-bottom: 14px; }
+.edit-cancel-btn { font-size: 12px; color: #8A8368; background: transparent; border: 1px solid #C9C3AE; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+
+.recent-header-row { display: flex; justify-content: space-between; align-items: center; }
+.recent-header { font-size: 12px; letter-spacing: 0.1em; color: #8A8368; margin-bottom: 6px; padding-left: 2px; }
+.show-more-btn { font-size: 11.5px; color: #1F4D3D; background: transparent; border: none; cursor: pointer; text-decoration: underline; margin-bottom: 6px; }
+.empty-note { font-size: 13px; color: #8A8368; padding: 8px 0; }
+.recent-row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid #E1DCC5; }
+.recent-row.editing { background: #EFEAD3; border-radius: 8px; box-shadow: inset 0 0 0 1px #C9C3AE; }
+.recent-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.recent-info { flex: 1; min-width: 0; }
+.recent-top { display: flex; gap: 8px; align-items: baseline; }
+.recent-category { font-size: 13.5px; font-weight: 500; }
+.recent-date { font-size: 11px; color: #8A8368; font-family: 'JetBrains Mono', monospace; }
+.recent-note { font-size: 11.5px; color: #8A8368; margin-top: 2px; }
+.recent-amount { font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.icon-btn { border: none; background: transparent; cursor: pointer; padding: 4px; font-size: 14px; line-height: 1; }
+.icon-btn.edit { color: #8A8368; }
+.icon-btn.delete { color: #B0AA90; }
+
+.section-eyebrow { font-size: 12px; letter-spacing: 0.1em; color: #8A8368; margin-bottom: 10px; }
+.legend-wrap { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.legend-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.legend-label { flex: 1; color: #4B4838; }
+.legend-value { font-family: 'JetBrains Mono', monospace; color: #33301F; font-weight: 600; }
+
+.savings-bar-outer { height: 26px; border-radius: 6px; overflow: hidden; display: flex; background: #E9E4D0; border: 1px solid #DAD4BE; }
+.savings-bar-expense { background: #A83246; transition: width 0.4s ease; }
+.savings-bar-savings { background: #1F6E5C; transition: width 0.4s ease; }
+.savings-legend { display: flex; justify-content: space-between; font-size: 12px; color: #6B6555; margin-top: 8px; font-family: 'JetBrains Mono', monospace; }
+.savings-good { margin-top: 14px; font-size: 15px; font-weight: 700; color: #1F6E5C; }
+.savings-warning { margin-top: 14px; font-size: 15px; font-weight: 700; color: #A83246; }
+
+.year-header { display: flex; justify-content: space-between; align-items: center; }
+.year-select { font-family: 'JetBrains Mono', monospace; font-size: 13px; padding: 5px 8px; border-radius: 6px; border: 1px solid #DAD4BE; background: #FBFAF3; }
+.year-hint { font-size: 11.5px; color: #8A8368; margin-bottom: 4px; margin-top: -4px; }
+
+.setup-notice { font-size: 13.5px; color: #4B4838; line-height: 1.7; }
+.setup-notice code { background: #EFEAD3; padding: 2px 6px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+
+.tabbar { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: #FBFAF3; border-top: 1px solid #DAD4BE; padding: 8px 0 calc(10px + env(safe-area-inset-bottom)); }
+.tab-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; background: transparent; border: none; cursor: pointer; position: relative; color: #8A8368; font-family: inherit; }
+.tab-btn.active { color: #1F4D3D; }
+.tab-icon { font-size: 18px; }
+.tab-label { font-size: 11px; }
+.tab-underline { position: absolute; bottom: -10px; width: 28px; height: 2px; background: #1F4D3D; border-radius: 2px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* ================= 設定區:請把你部署好的 Apps Script 網址貼在這裡 ================= */
+const API_URL = "https://script.google.com/macros/s/AKfycbyLRV_DKtOpuNO8-gRqe5gtsvBJ_nImu0BXJ0P4YYEbLvvy_ppBVPYAEkxGxeUDrrjHSA/exec";
+/* =================================================================================== */
+
+const EXPENSE_CATEGORIES = ["餐費","飲料","娛樂","醫療","電信網路","交通","住房","水費","電費","天然氣費","養貓費","雜費","呆帳","其他"];
+const INCOME_CATEGORIES = ["薪水","案件","利息","獎金","股票","其他"];
+const INVESTMENT_CATEGORY = "投資";
+
+const CATEGORY_EMOJI = {
+  餐費:"🍚", 飲料:"🥤", 娛樂:"🎮", 醫療:"💊", 電信網路:"📶", 交通:"🚗", 住房:"🏠",
+  水費:"🚿", 電費:"💡", 天然氣費:"🔥", 養貓費:"🐱", 雜費:"🧾", 呆帳:"❓", 其他:"📦",
+  薪水:"💰", 案件:"💼", 利息:"🏦", 獎金:"🎁", 股票:"📈", 投資:"💹",
+};
+
+function generateHslColors(count, hueStart, hueEnd, sat) {
+  return Array.from({ length: count }, (_, i) => {
+    const hue = count === 1 ? hueStart : hueStart + ((hueEnd - hueStart) * i) / (count - 1);
+    const light = i % 2 === 0 ? 46 : 58;
+    return `hsl(${hue.toFixed(0)}, ${sat}%, ${light}%)`;
+  });
+}
+const EXPENSE_COLORS = generateHslColors(EXPENSE_CATEGORIES.length, 4, 34, 68);
+const INCOME_COLORS = generateHslColors(INCOME_CATEGORIES.length, 172, 226, 48);
+const INVESTMENT_COLOR = "hsl(266, 30%, 46%)";
+const EXPENSE_COLOR_MAP = Object.fromEntries(EXPENSE_CATEGORIES.map((c,i)=>[c,EXPENSE_COLORS[i]]));
+const INCOME_COLOR_MAP = Object.fromEntries(INCOME_CATEGORIES.map((c,i)=>[c,INCOME_COLORS[i]]));
+
+const todayStr = () => new Date().toISOString().slice(0,10);
+const fmt = (n) => `NT$ ${Math.round(n).toLocaleString("zh-TW")}`;
+const monthLabel = (m) => `${m}月`;
+const isConfigured = () => !API_URL.includes("PASTE_YOUR_GOOGLE_APPS_SCRIPT_URL_HERE") && API_URL.startsWith("http");
+
+/* ===================== 狀態 ===================== */
+let entries = [];
+let loading = true;
+let saveError = false;
+let tab = "record";
+let editingId = null;
+let showAllRecent = false;
+let selectedYear = new Date().getFullYear();
+let form = { type: "expense", category: "" };
+let draft = { amount: "", date: todayStr(), note: "" };
+let pieChart = null;
+let yearChart = null;
+
+/* ===================== API ===================== */
+async function apiList() {
+  const res = await fetch(API_URL);
+  const data = await res.json();
+  return data.entries || [];
+}
+async function apiAdd(entry) {
+  await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "add", entry }) });
+}
+async function apiUpdate(entry) {
+  await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "update", entry }) });
+}
+async function apiDelete(id) {
+  await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "delete", id }) });
+}
+
+async function init() {
+  if (!isConfigured()) { loading = false; render(); return; }
+  try {
+    entries = await apiList();
+  } catch (e) {
+    saveError = true;
+  }
+  loading = false;
+  render();
+}
+
+/* ===================== 事件處理 ===================== */
+function categoriesForType(type) {
+  return type === "expense" ? EXPENSE_CATEGORIES : type === "income" ? INCOME_CATEGORIES : [INVESTMENT_CATEGORY];
+}
+
+function onTypeChange(type) {
+  const cats = categoriesForType(type);
+  form = { type, category: cats.length === 1 ? cats[0] : "" };
+  render();
+}
+
+function onCategoryChange(c) {
+  form = { ...form, category: c };
+  render();
+}
+
+function onEditStart(entry) {
+  editingId = entry.id;
+  form = { type: entry.type, category: entry.category };
+  draft = { amount: String(entry.amount), date: entry.date, note: entry.note || "" };
+  render();
+}
+
+function onCancelEdit() {
+  editingId = null;
+  form = { type: "expense", category: "" };
+  draft = { amount: "", date: todayStr(), note: "" };
+  render();
+}
+
+async function onDelete(id) {
+  const backup = entries;
+  entries = entries.filter((en) => en.id !== id);
+  saveError = false;
+  if (editingId === id) { editingId = null; form = { type: "expense", category: "" }; draft = { amount: "", date: todayStr(), note: "" }; }
+  render();
+  try {
+    await apiDelete(id);
+  } catch (e) {
+    entries = backup;
+    saveError = true;
+    render();
+  }
+}
+
+async function onSubmit(ev) {
+  ev.preventDefault();
+  const amountVal = parseFloat(document.getElementById("f-amount").value);
+  const dateVal = document.getElementById("f-date").value;
+  const noteVal = document.getElementById("f-note").value.trim();
+  if (!amountVal || amountVal <= 0 || !form.category || !dateVal) return;
+
+  if (editingId) {
+    const updated = { id: editingId, type: form.type, amount: amountVal, category: form.category, date: dateVal, note: noteVal };
+    const backup = entries;
+    entries = entries.map((en) => (en.id === editingId ? updated : en));
+    editingId = null;
+    form = { type: "expense", category: "" };
+    draft = { amount: "", date: todayStr(), note: "" };
+    saveError = false;
+    render();
+    showStamp("已更新");
+    try {
+      await apiUpdate(updated);
+    } catch (e) {
+      entries = backup;
+      saveError = true;
+      render();
+    }
+  } else {
+    const entry = { id: `${Date.now()}-${Math.random().toString(36).slice(2,7)}`, type: form.type, amount: amountVal, category: form.category, date: dateVal, note: noteVal };
+    const backup = entries;
+    entries = [entry, ...entries];
+    saveError = false;
+    document.getElementById("f-amount").value = "";
+    document.getElementById("f-note").value = "";
+    renderRecentListOnly();
+    showStamp("已記帳");
+    try {
+      await apiAdd(entry);
+    } catch (e) {
+      entries = backup;
+      saveError = true;
+      renderRecentListOnly();
+    }
+  }
+}
+
+function showStamp(text) {
+  const card = document.querySelector(".record-card");
+  if (!card) return;
+  const el = document.createElement("div");
+  el.className = "stamp";
+  el.innerHTML = `<span>${text}</span>`;
+  card.appendChild(el);
+  setTimeout(() => el.remove(), 1000);
+}
+
+/* ===================== 衍生統計 ===================== */
+function computeMonthStats() {
+  const currentMonthKey = todayStr().slice(0,7);
+  const monthEntries = entries.filter((en) => en.date.slice(0,7) === currentMonthKey);
+  const byCategory = {};
+  let income = 0, expense = 0;
+  monthEntries.forEach((en) => {
+    if (en.type === "expense") { byCategory[en.category] = (byCategory[en.category]||0)+en.amount; expense += en.amount; }
+    else if (en.type === "income") { income += en.amount; }
+  });
+  const pieData = Object.entries(byCategory).map(([name,value]) => ({ name, value, color: EXPENSE_COLOR_MAP[name] })).sort((a,b)=>b.value-a.value);
+  return { income, expense, pieData, savings: income - expense };
+}
+
+function computeYearlyData(year) {
+  const months = Array.from({length:12}, (_,i) => {
+    const base = { month: monthLabel(i+1) };
+    EXPENSE_CATEGORIES.forEach((c)=>base[c]=0);
+    INCOME_CATEGORIES.forEach((c)=>base["收入_"+c]=0);
+    return base;
+  });
+  entries.filter((en)=>en.date.slice(0,4)===String(year) && en.type!=="investment").forEach((en)=>{
+    const mIdx = parseInt(en.date.slice(5,7),10)-1;
+    if (mIdx<0||mIdx>11) return;
+    if (en.type==="expense") months[mIdx][en.category] -= en.amount;
+    else months[mIdx]["收入_"+en.category] += en.amount;
+  });
+  return months;
+}
+
+function availableYears() {
+  const ys = new Set(entries.map((en)=>en.date.slice(0,4)));
+  ys.add(String(selectedYear));
+  return Array.from(ys).sort();
+}
+
+/* ===================== Render ===================== */
+function render() {
+  const app = document.getElementById("app");
+  if (loading) {
+    app.innerHTML = `<div style="height:100%;display:flex;align-items:center;justify-content:center;font-family:'Noto Serif TC',serif;color:#4B5A45;">讀取帳本中…</div>`;
+    return;
+  }
+  app.innerHTML = renderHeader() + `<main class="main">${renderTabContent()}</main>` + renderTabbar();
+  attachGlobalEvents();
+  if (tab === "month") drawPieChart();
+  if (tab === "year") drawYearChart();
+}
+
+function renderHeader() {
+  return `
+  <header class="header">
+    <div class="eyebrow">家庭共用帳本</div>
+    <h1 class="title">家帳簿</h1>
+    ${saveError ? `<div class="save-error">⚠ 資料同步失敗,請檢查網路或 API 設定後再試</div>` : ""}
+  </header>`;
+}
+
+function renderTabContent() {
+  if (!isConfigured()) return renderSetupNotice();
+  if (tab === "record") return renderRecordTab();
+  if (tab === "month") return renderMonthTab();
+  return renderYearTab();
+}
+
+function renderSetupNotice() {
+  return `
+  <div class="page">
+    <div class="card setup-notice">
+      <div class="section-eyebrow">尚未連接雲端資料庫</div>
+      <p>這個網頁還沒設定資料來源。請打開這個 HTML 檔案,找到頂端的:</p>
+      <p><code>const API_URL = "PASTE_YOUR_GOOGLE_APPS_SCRIPT_URL_HERE";</code></p>
+      <p>把引號裡的內容換成你部署 Google Apps Script 後拿到的網址(結尾是 <code>/exec</code>),存檔後重新整理即可。</p>
+    </div>
+  </div>`;
+}
+
+function renderRecordTab() {
+  const cats = categoriesForType(form.type);
+  const recent = showAllRecent ? entries : entries.slice(0,8);
+  return `
+  <div class="page">
+    <form id="ledger-form" class="card record-card">
+      ${editingId ? `
+        <div class="edit-banner">
+          <span>正在修改這一筆</span>
+          <button type="button" class="edit-cancel-btn" id="cancel-edit-btn">✕ 取消</button>
+        </div>` : ""}
+      <div class="type-switch">
+        ${[["expense","支出"],["income","收入"],["investment","投資"]].map(([key,label]) => `
+          <button type="button" class="type-btn ${form.type===key?"active":""}" data-type="${key}">${label}</button>
+        `).join("")}
+      </div>
+
+      <label class="field-label">金額</label>
+      <input type="number" inputmode="decimal" id="f-amount" class="amount-input" placeholder="0" value="${draft.amount}" required />
+
+      <label class="field-label">類別</label>
+      <div class="chip-grid">
+        ${cats.map((c) => `
+          <button type="button" class="chip ${form.category===c?"active":""}" data-type="${form.type}" data-cat="${c}">
+            ${CATEGORY_EMOJI[c] ? `<span style="margin-right:5px;">${CATEGORY_EMOJI[c]}</span>` : ""}${c}
+          </button>
+        `).join("")}
+      </div>
+
+      <label class="field-label">日期</label>
+      <input type="date" id="f-date" class="date-input" max="${todayStr()}" value="${draft.date}" required />
+
+      <label class="field-label">備註</label>
+      <input type="text" id="f-note" class="note-input" placeholder="選填,方便以後回想" value="${draft.note}" />
+
+      <button type="submit" class="submit-btn">${editingId ? "更新這一筆" : "記下這一筆"}</button>
+    </form>
+
+    <div class="recent-section">
+      <div class="recent-header-row">
+        <div class="recent-header">近期紀錄</div>
+        ${entries.length>8 ? `<button class="show-more-btn" id="show-more-btn">${showAllRecent?"收合":`顯示全部 ${entries.length} 筆`}</button>` : ""}
+      </div>
+      <div id="recent-list">${renderRecentRows(recent)}</div>
+    </div>
+  </div>`;
+}
+
+function renderRecentRows(recent) {
+  if (recent.length === 0) return `<div class="empty-note">還沒有任何紀錄,記下第一筆吧。</div>`;
+  return recent.map((en) => {
+    const color = en.type==="expense" ? EXPENSE_COLOR_MAP[en.category] : en.type==="income" ? INCOME_COLOR_MAP[en.category] : INVESTMENT_COLOR;
+    const amtColor = en.type==="expense" ? "#A83246" : en.type==="income" ? "#1F6E5C" : INVESTMENT_COLOR;
+    const sign = en.type==="expense" ? "−" : "+";
+    return `
+    <div class="recent-row ${editingId===en.id?"editing":""}" data-id="${en.id}">
+      <div class="recent-dot" style="background:${color}"></div>
+      <div class="recent-info">
+        <div class="recent-top">
+          <span class="recent-category">${CATEGORY_EMOJI[en.category]?CATEGORY_EMOJI[en.category]+" ":""}${en.category}</span>
+          <span class="recent-date">${en.date}</span>
+        </div>
+        ${en.note ? `<div class="recent-note">${escapeHtml(en.note)}</div>` : ""}
+      </div>
+      <div class="recent-amount" style="color:${amtColor}">${sign}${fmt(en.amount)}</div>
+      <button type="button" class="icon-btn edit" data-edit="${en.id}">✎</button>
+      <button type="button" class="icon-btn delete" data-del="${en.id}">🗑</button>
+    </div>`;
+  }).join("");
+}
+
+function renderRecentListOnly() {
+  const recent = showAllRecent ? entries : entries.slice(0,8);
+  const list = document.getElementById("recent-list");
+  if (list) list.innerHTML = renderRecentRows(recent);
+  attachRecentListEvents();
+}
+
+function renderMonthTab() {
+  const { pieData, savings, income, expense } = computeMonthStats();
+  const hasIncome = income > 0;
+  const expensePct = hasIncome ? Math.min((expense/income)*100,100) : 0;
+  const savingsPct = hasIncome ? Math.max(100-expensePct,0) : 0;
+  const overspent = income>0 && expense>income;
+  const overspendAmt = overspent ? expense-income : 0;
+
+  return `
+  <div class="page">
+    <div class="card">
+      <div class="section-eyebrow">本月支出去向</div>
+      ${pieData.length===0 ? `<div class="empty-note">這個月還沒有支出紀錄。</div>` : `
+        <canvas id="pie-canvas" height="230"></canvas>
+        <div class="legend-wrap">
+          ${pieData.map((d) => `
+            <div class="legend-item">
+              <span class="legend-dot" style="background:${d.color}"></span>
+              <span class="legend-label">${CATEGORY_EMOJI[d.name]?CATEGORY_EMOJI[d.name]+" ":""}${d.name}</span>
+              <span class="legend-value">${fmt(d.value)}</span>
+            </div>`).join("")}
+        </div>
+      `}
+    </div>
+    <div class="card">
+      <div class="section-eyebrow">本月儲蓄率</div>
+      ${!hasIncome ? `<div class="empty-note">這個月還沒有收入紀錄,無法計算儲蓄率。</div>` : `
+        <div class="savings-bar-outer">
+          <div class="savings-bar-expense" style="width:${expensePct}%"></div>
+          ${!overspent ? `<div class="savings-bar-savings" style="width:${savingsPct}%"></div>` : ""}
+        </div>
+        <div class="savings-legend">
+          <span>支出 ${expensePct.toFixed(0)}%</span>
+          ${!overspent ? `<span>儲蓄 ${savingsPct.toFixed(0)}%</span>` : ""}
+        </div>
+        <div class="${overspent?"savings-warning":"savings-good"}">
+          ${overspent ? `⚠ 本月超支 ${fmt(overspendAmt)},入不敷出` : `這個月存下了 ${fmt(savings)}`}
+        </div>
+      `}
+    </div>
+  </div>`;
+}
+
+function renderYearTab() {
+  const years = availableYears();
+  return `
+  <div class="page">
+    <div class="card">
+      <div class="year-header">
+        <div class="section-eyebrow">年度收支總覽</div>
+        <select class="year-select" id="year-select">
+          ${years.map((y)=>`<option value="${y}" ${parseInt(y,10)===selectedYear?"selected":""}>${y} 年</option>`).join("")}
+        </select>
+      </div>
+      <div class="year-hint">收入朝上、支出朝下,依類別分開累計(不含投資)</div>
+      <canvas id="year-canvas" height="320"></canvas>
+    </div>
+  </div>`;
+}
+
+function renderTabbar() {
+  const tabs = [
+    { key: "record", icon: "➕", label: "記一筆" },
+    { key: "month", icon: "🥧", label: "本月統計" },
+    { key: "year", icon: "📊", label: "年度總覽" },
+  ];
+  return `
+  <nav class="tabbar">
+    ${tabs.map((t) => `
+      <button class="tab-btn ${tab===t.key?"active":""}" data-nav="${t.key}">
+        <span class="tab-icon">${t.icon}</span>
+        <span class="tab-label">${t.label}</span>
+        ${tab===t.key ? `<div class="tab-underline"></div>` : ""}
+      </button>
+    `).join("")}
+  </nav>`;
+}
+
+/* ===================== Chart 繪製 ===================== */
+function drawPieChart() {
+  const canvas = document.getElementById("pie-canvas");
+  if (!canvas) return;
+  const { pieData } = computeMonthStats();
+  if (pieChart) pieChart.destroy();
+  pieChart = new Chart(canvas, {
+    type: "doughnut",
+    data: {
+      labels: pieData.map((d)=>d.name),
+      datasets: [{ data: pieData.map((d)=>d.value), backgroundColor: pieData.map((d)=>d.color), borderColor: "#FBFAF3", borderWidth: 2 }],
+    },
+    options: {
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: (ctx) => `${CATEGORY_EMOJI[ctx.label]||""} ${ctx.label}: ${fmt(ctx.parsed)}` } },
+      },
+      cutout: "58%",
+    },
+  });
+}
+
+function drawYearChart() {
+  const canvas = document.getElementById("year-canvas");
+  if (!canvas) return;
+  const data = computeYearlyData(selectedYear);
+  const labels = data.map((d)=>d.month);
+
+  const expenseDatasets = EXPENSE_CATEGORIES
+    .filter((c) => data.some((m)=>m[c]!==0))
+    .map((c) => ({ label: c, data: data.map((m)=>m[c]), backgroundColor: EXPENSE_COLOR_MAP[c], stack: "expense" }));
+  const incomeDatasets = INCOME_CATEGORIES
+    .filter((c) => data.some((m)=>m["收入_"+c]!==0))
+    .map((c) => ({ label: c, data: data.map((m)=>m["收入_"+c]), backgroundColor: INCOME_COLOR_MAP[c], stack: "income" }));
+
+  if (yearChart) yearChart.destroy();
+  yearChart = new Chart(canvas, {
+    type: "bar",
+    data: { labels, datasets: [...incomeDatasets, ...expenseDatasets] },
+    options: {
+      responsive: true,
+      scales: {
+        x: { stacked: true, grid: { display: false } },
+        y: { stacked: true, ticks: { callback: (v) => `${v/1000}k` } },
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: (ctx) => `${CATEGORY_EMOJI[ctx.dataset.label]||""} ${ctx.dataset.label}: ${fmt(Math.abs(ctx.parsed.y))}` } },
+      },
+    },
+  });
+}
+
+/* ===================== 事件綁定 ===================== */
+function attachGlobalEvents() {
+  const form = document.getElementById("ledger-form");
+  if (form) form.addEventListener("submit", onSubmit);
+
+  document.querySelectorAll(".type-btn").forEach((btn) => {
+    btn.addEventListener("click", () => onTypeChange(btn.dataset.type));
+  });
+  document.querySelectorAll(".chip").forEach((btn) => {
+    btn.addEventListener("click", () => onCategoryChange(btn.dataset.cat));
+  });
+  const cancelBtn = document.getElementById("cancel-edit-btn");
+  if (cancelBtn) cancelBtn.addEventListener("click", onCancelEdit);
+
+  const showMoreBtn = document.getElementById("show-more-btn");
+  if (showMoreBtn) showMoreBtn.addEventListener("click", () => { showAllRecent = !showAllRecent; render(); });
+
+  attachRecentListEvents();
+
+  document.querySelectorAll("[data-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => { tab = btn.dataset.nav; render(); });
+  });
+
+  const yearSelect = document.getElementById("year-select");
+  if (yearSelect) yearSelect.addEventListener("change", (e) => { selectedYear = parseInt(e.target.value,10); render(); });
+}
+
+function attachRecentListEvents() {
+  document.querySelectorAll("[data-edit]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const en = entries.find((x)=>x.id===btn.dataset.edit);
+      if (en) onEditStart(en);
+    });
+  });
+  document.querySelectorAll("[data-del]").forEach((btn) => {
+    btn.addEventListener("click", () => onDelete(btn.dataset.del));
+  });
+}
+
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+init();
+</script>
+</body>
+</html>
